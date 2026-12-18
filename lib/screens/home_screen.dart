@@ -122,26 +122,39 @@ class _HomeScreenState extends State<HomeScreen> {
                           return Card(
                             key: ValueKey('todo-card-${todo.id}'),
                             margin: const EdgeInsets.only(bottom: 8),
-                            child: CheckboxListTile(
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
                               key: ValueKey('todo-item-${todo.id}'),
-                              value: todo.completed,
-                              onChanged: (_) {
+                              onTap: () {
                                 widget.controller.toggle(todo.id);
                               },
-                              title: Text(
-                                todo.title,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  decoration: todo.completed
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                  color: todo.completed ? Colors.grey : null,
-                                ),
-                              ),
-                              controlAffinity: ListTileControlAffinity.leading,
-                              secondary: Row(
-                                mainAxisSize: MainAxisSize.min,
+                              child: Row(
                                 children: [
+                                  Checkbox(
+                                    value: todo.completed,
+                                    onChanged: (_) {
+                                      widget.controller.toggle(todo.id);
+                                    },
+                                  ),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
+                                      child: Text(
+                                        todo.title,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          decoration: todo.completed
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                          color: todo.completed
+                                              ? Colors.grey
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                   IconButton(
                                     tooltip: 'Edit ${todo.title}',
                                     icon: const Icon(Icons.edit),

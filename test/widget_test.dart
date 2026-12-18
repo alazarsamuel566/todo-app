@@ -189,6 +189,55 @@ void main() {
     expect(harness.controller.todoById('seed')!.title, 'Plan the week');
   });
 
+  testWidgets('the whole task row toggles while edit and delete still work', (
+    tester,
+  ) async {
+    final seeded = [
+      Todo(
+        id: 'row',
+        title: 'Walk the dog',
+        createdAt: DateTime(2026, 12, 18, 9),
+      ),
+      Todo(
+        id: 'other',
+        title: 'Call mum',
+        createdAt: DateTime(2026, 12, 18, 10),
+      ),
+    ];
+    final harness = await _pumpApp(tester, initial: seeded);
+
+    // Tapping the row text toggles completion.
+    await _tapVisible(tester, find.text('Walk the dog'));
+    expect(harness.controller.todoById('row')!.completed, isTrue);
+
+    // Tapping the empty area just before the buttons toggles it back.
+    final cardRect = tester.getRect(
+      find.byKey(const ValueKey('todo-card-row')),
+    );
+    final editRect = tester.getRect(find.byTooltip('Edit Walk the dog'));
+    await tester.tapAt(Offset(editRect.center.dx - 32, cardRect.center.dy));
+    await tester.pumpAndSettle();
+    expect(harness.controller.todoById('row')!.completed, isFalse);
+
+    // Tapping the edit icon opens the editor without toggling completion.
+    await _tapVisible(tester, find.byTooltip('Edit Walk the dog'));
+    expect(find.text('Edit Task'), findsOneWidget);
+    expect(harness.controller.todoById('row')!.completed, isFalse);
+    await _tapVisible(tester, find.byKey(const Key('cancel-edit-button')));
+    expect(harness.controller.todoById('row')!.completed, isFalse);
+
+    // Tapping the delete icon deletes without toggling first, so Undo brings
+    // the task back in the same state.
+    await _tapVisible(tester, find.text('Walk the dog'));
+    expect(harness.controller.todoById('row')!.completed, isTrue);
+    await _tapVisible(tester, find.byTooltip('Delete Walk the dog'));
+    expect(harness.controller.todoById('row'), isNull);
+    expect(harness.controller.totalCount, 1);
+    await _tapVisible(tester, find.text('Undo'));
+    expect(harness.controller.todoById('row')!.completed, isTrue);
+    expect(harness.controller.totalCount, 2);
+  });
+
   testWidgets('finishing every task shows the done message and no percentage', (
     tester,
   ) async {
