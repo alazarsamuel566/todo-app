@@ -1,47 +1,35 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../models/todo.dart';
 import '../state/todo_controller.dart';
-import 'edit_task_screen.dart';
+
+const _monthNames = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String formatDueDate(DateTime date) =>
+    'Due ${_monthNames[date.month - 1]} ${date.day}, ${date.year}';
 
 /// Screen 1: the task list.
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.controller});
 
   final TodoController controller;
 
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  final TextEditingController _newTaskController = TextEditingController();
-
-  @override
-  void dispose() {
-    _newTaskController.dispose();
-    super.dispose();
-  }
-
-  void _addTask() {
-    final title = _newTaskController.text.trim();
-    if (title.isEmpty) return;
-
-    widget.controller.add(title);
-    _newTaskController.clear();
-  }
-
-  void _openEditScreen(Todo todo) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) =>
-            EditTaskScreen(controller: widget.controller, todo: todo),
-      ),
-    );
-  }
-
-  void _deleteTask(Todo todo) {
-    final deleted = widget.controller.delete(todo.id);
+  void _deleteTask(BuildContext context, Todo todo) {
+    final deleted = controller.delete(todo.id);
     if (deleted == null) return;
 
     ScaffoldMessenger.of(context)
@@ -52,7 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () {
-              widget.controller.restore(deleted);
+              controller.restore(deleted);
             },
           ),
         ),
@@ -69,110 +57,99 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('My To-Do List')),
+      floatingActionButton: FloatingActionButton(
+        key: const Key('add-todo-button'),
+        tooltip: 'Add todo',
+        onPressed: () => context.go('/todo/new'),
+        child: const Icon(Icons.add),
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: ListenableBuilder(
-            listenable: widget.controller,
+            listenable: controller,
             builder: (context, child) {
-              final todos = widget.controller.todos;
+              final todos = controller.todos;
+
+              if (todos.isEmpty) {
+                return _EmptyTaskList(onAdd: () => context.go('/todo/new'));
+              }
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('add-task-field'),
-                          controller: _newTaskController,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _addTask(),
-                          decoration: const InputDecoration(
-                            hintText: 'Enter a new task',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 56,
-                        child: FilledButton(
-                          key: const Key('add-task-button'),
-                          onPressed: _addTask,
-                          child: const Text('Add'),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    _getSummary(controller.activeCount),
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  const SizedBox(height: 16),
-                  if (todos.isEmpty)
-                    const Expanded(child: _EmptyTaskList())
-                  else ...[
-                    Text(
-                      _getSummary(widget.controller.activeCount),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: todos.length,
-                        itemBuilder: (context, index) {
-                          final todo = todos[index];
-                          return Card(
-                            key: ValueKey('todo-card-${todo.id}'),
-                            margin: const EdgeInsets.only(bottom: 8),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              key: ValueKey('todo-item-${todo.id}'),
-                              onTap: () {
-                                widget.controller.toggle(todo.id);
-                              },
-                              child: Row(
-                                children: [
-                                  Checkbox(
-                                    value: todo.completed,
-                                    onChanged: (_) {
-                                      widget.controller.toggle(todo.id);
-                                    },
-                                  ),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 16,
-                                      ),
-                                      child: Text(
-                                        todo.title,
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          decoration: todo.completed
-                                              ? TextDecoration.lineThrough
-                                              : null,
-                                          color: todo.completed
-                                              ? Colors.grey
-                                              : null,
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 88),
+                      itemCount: todos.length,
+                      itemBuilder: (context, index) {
+                        final todo = todos[index];
+                        return Card(
+                          key: ValueKey('todo-card-${todo.id}'),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          clipBehavior: Clip.antiAlias,
+                          child: Row(
+                            children: [
+                              Checkbox(
+                                value: todo.completed,
+                                onChanged: (_) => controller.toggle(todo.id),
+                              ),
+                              Expanded(
+                                child: InkWell(
+                                  key: ValueKey('todo-item-${todo.id}'),
+                                  onTap: () => context.go('/todo/${todo.id}'),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          todo.title,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            decoration: todo.completed
+                                                ? TextDecoration.lineThrough
+                                                : null,
+                                            color: todo.completed
+                                                ? Colors.grey
+                                                : null,
+                                          ),
                                         ),
-                                      ),
+                                        if (todo.dueDate != null) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            formatDueDate(todo.dueDate!),
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: Colors.grey.shade700,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
-                                  IconButton(
-                                    tooltip: 'Edit ${todo.title}',
-                                    icon: const Icon(Icons.edit),
-                                    onPressed: () => _openEditScreen(todo),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Delete ${todo.title}',
-                                    icon: const Icon(Icons.delete),
-                                    onPressed: () => _deleteTask(todo),
-                                  ),
-                                ],
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                              IconButton(
+                                tooltip: 'Delete ${todo.title}',
+                                icon: const Icon(Icons.delete),
+                                onPressed: () => _deleteTask(context, todo),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
-                  ],
+                  ),
                 ],
               );
             },
@@ -184,24 +161,32 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _EmptyTaskList extends StatelessWidget {
-  const _EmptyTaskList();
+  const _EmptyTaskList({required this.onAdd});
+
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_outline, size: 64, color: Colors.grey),
-          SizedBox(height: 12),
-          Text(
+          const Icon(Icons.check_circle_outline, size: 64, color: Colors.grey),
+          const SizedBox(height: 12),
+          const Text(
             'No tasks yet',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
-          SizedBox(height: 4),
-          Text(
-            'Add your first task above.',
+          const SizedBox(height: 4),
+          const Text(
+            'Add your first task to get started.',
             style: TextStyle(color: Colors.grey),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            key: const Key('add-first-todo-button'),
+            onPressed: onAdd,
+            child: const Text('Add your first todo'),
           ),
         ],
       ),

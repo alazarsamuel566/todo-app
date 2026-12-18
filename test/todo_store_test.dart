@@ -21,7 +21,13 @@ void main() {
         createdAt: createdAt,
         completed: true,
       ),
-      Todo(id: 'two', title: 'Second task', createdAt: createdAt),
+      Todo(
+        id: 'two',
+        title: 'Second task',
+        createdAt: createdAt,
+        note: 'Bring the folder',
+        dueDate: DateTime(2026, 12, 20),
+      ),
     ]);
 
     final reloaded = await SharedPreferencesTodoStore(
@@ -34,6 +40,10 @@ void main() {
     expect(reloaded.first.completed, isTrue);
     expect(reloaded.first.createdAt.toUtc(), createdAt);
     expect(reloaded.last.completed, isFalse);
+    expect(reloaded.last.note, 'Bring the folder');
+    expect(reloaded.last.dueDate, DateTime(2026, 12, 20));
+    expect(reloaded.first.note, isEmpty);
+    expect(reloaded.first.dueDate, isNull);
   });
 
   test('returns an empty list for missing or corrupt data', () async {

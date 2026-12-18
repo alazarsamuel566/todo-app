@@ -54,7 +54,7 @@ class TodoController extends ChangeNotifier {
   }
 
   /// Adds a trimmed, non-empty task at the top of the list.
-  Todo add(String title) {
+  Todo add(String title, {String note = '', DateTime? dueDate}) {
     final trimmed = title.trim();
     if (trimmed.isEmpty) {
       throw ArgumentError.value(
@@ -69,6 +69,8 @@ class TodoController extends ChangeNotifier {
       id: '${now.microsecondsSinceEpoch}-${_idSequence++}',
       title: trimmed,
       createdAt: now,
+      note: note.trim(),
+      dueDate: _dateOnly(dueDate),
     );
     _todos.insert(0, todo);
     _commit();
@@ -83,7 +85,14 @@ class TodoController extends ChangeNotifier {
     _commit();
   }
 
-  void update(String id, {required String title, bool? completed}) {
+  void update(
+    String id, {
+    required String title,
+    bool? completed,
+    String? note,
+    DateTime? dueDate,
+    bool clearDueDate = false,
+  }) {
     final index = _indexOf(id);
     if (index == -1) return;
 
@@ -99,8 +108,16 @@ class TodoController extends ChangeNotifier {
     _todos[index] = _todos[index].copyWith(
       title: trimmed,
       completed: completed,
+      note: note?.trim(),
+      dueDate: _dateOnly(dueDate),
+      clearDueDate: clearDueDate,
     );
     _commit();
+  }
+
+  static DateTime? _dateOnly(DateTime? value) {
+    if (value == null) return null;
+    return DateTime(value.year, value.month, value.day);
   }
 
   /// Removes a task and returns the information needed to restore it.

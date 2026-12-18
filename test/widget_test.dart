@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/app.dart';
 import 'package:todo_app/models/todo.dart';
+import 'package:todo_app/screens/todo_detail_screen.dart';
 import 'package:todo_app/state/todo_controller.dart';
 
 import 'support/memory_todo_store.dart';
@@ -11,6 +12,7 @@ typedef _Harness = ({TodoController controller, MemoryTodoStore store});
 Future<_Harness> _pumpApp(
   WidgetTester tester, {
   List<Todo> initial = const [],
+  String initialLocation = '/',
 }) async {
   tester.view.physicalSize = const Size(430, 932);
   tester.view.devicePixelRatio = 1.0;
@@ -19,7 +21,9 @@ Future<_Harness> _pumpApp(
 
   final store = MemoryTodoStore(initial: initial);
   final controller = TodoController(store, initial: initial);
-  await tester.pumpWidget(TodoApp(controller: controller));
+  await tester.pumpWidget(
+    TodoApp(controller: controller, initialLocation: initialLocation),
+  );
   await tester.pumpAndSettle();
 
   return (controller: controller, store: store);
@@ -32,22 +36,15 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _addTask(WidgetTester tester, String title) async {
-  await tester.enterText(find.byKey(const Key('add-task-field')), title);
-  await tester.pump();
-  await tester.tap(find.byKey(const Key('add-task-button')));
-  await tester.pumpAndSettle();
-}
-
 Finder _checkboxFor(String id) {
   return find.descendant(
-    of: find.byKey(ValueKey('todo-item-$id')),
+    of: find.byKey(ValueKey('todo-card-$id')),
     matching: find.byType(Checkbox),
   );
 }
 
 void main() {
-  testWidgets('add, mark done, delete with Undo, and edit a task', (
+  testWidgets('empty list shows message and Add your first todo opens detail', (
     tester,
   ) async {
     final harness = await _pumpApp(tester);
@@ -55,141 +52,75 @@ void main() {
 
     expect(find.text('My To-Do List'), findsOneWidget);
     expect(find.text('No tasks yet'), findsOneWidget);
-    expect(find.textContaining('%'), findsNothing);
+    expect(find.text('Add your first todo'), findsOneWidget);
+    expect(find.byKey(const Key('add-todo-button')), findsOneWidget);
+    expect(find.byTooltip('Edit Buy groceries'), findsNothing);
 
-    // Blank adds are ignored.
-    await tester.tap(find.byKey(const Key('add-task-button')));
-    await tester.pumpAndSettle();
-    expect(controller.totalCount, 0);
-    expect(find.text('No tasks yet'), findsOneWidget);
+    // Save is disabled while the title is empty.
+    await _tapVisible(tester, find.text('Add your first todo'));
+    expect(find.text('New Todo'), findsOneWidget);
+    final saveButton = find.byKey(const Key('save-task-button'));
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
 
-    // Add two tasks.
-    await _addTask(tester, 'Buy groceries');
-    await _addTask(tester, 'Book dentist');
-    expect(find.text('Buy groceries'), findsOneWidget);
-    expect(find.text('Book dentist'), findsOneWidget);
-    expect(find.text('2 tasks left'), findsOneWidget);
-    expect(controller.totalCount, 2);
-
-    // Mark "Buy groceries" as done.
-    final groceriesId = controller.todos
-        .firstWhere((todo) => todo.title == 'Buy groceries')
-        .id;
-    await _tapVisible(tester, _checkboxFor(groceriesId));
-    expect(controller.todoById(groceriesId)!.completed, isTrue);
-    expect(controller.completedCount, 1);
-    expect(find.text('1 task left'), findsOneWidget);
-    expect(find.textContaining('%'), findsNothing);
-
-    // Delete the active task, then undo.
-    await _tapVisible(tester, find.byTooltip('Delete Book dentist'));
-    expect(controller.totalCount, 1);
-    expect(find.text('Book dentist'), findsNothing);
-    expect(find.text('Deleted "Book dentist"'), findsOneWidget);
-    expect(find.widgetWithText(SnackBarAction, 'Undo'), findsOneWidget);
-
-    await _tapVisible(tester, find.text('Undo'));
-    expect(controller.totalCount, 2);
-    expect(controller.activeCount, 1);
-    expect(find.text('Book dentist'), findsOneWidget);
-    expect(controller.todos.first.title, 'Book dentist');
-    expect(find.text('Deleted "Book dentist"'), findsNothing);
-
-    // Screen 2: edit the title and status, then save.
-    await _tapVisible(tester, find.byTooltip('Edit Buy groceries'));
-    expect(find.text('Edit Task'), findsOneWidget);
-    expect(
-      tester
-          .widget<SwitchListTile>(find.byKey(const Key('edit-status-switch')))
-          .value,
-      isTrue,
-    );
+    await tester.enterText(find.byKey(const Key('detail-title-field')), '   ');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
 
     await tester.enterText(
-      find.byKey(const Key('edit-task-field')),
-      '  Buy oat milk  ',
+      find.byKey(const Key('detail-title-field')),
+      '  Buy groceries  ',
     );
     await tester.pump();
-    await _tapVisible(tester, find.byKey(const Key('edit-status-switch')));
-    expect(
-      tester
-          .widget<SwitchListTile>(find.byKey(const Key('edit-status-switch')))
-          .value,
-      isFalse,
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+
+    await tester.enterText(
+      find.byKey(const Key('detail-note-field')),
+      'Milk and bread',
     );
+    await _tapVisible(tester, saveButton);
 
-    await _tapVisible(tester, find.byKey(const Key('save-task-button')));
-    expect(find.text('Edit Task'), findsNothing);
-    expect(find.text('Buy oat milk'), findsOneWidget);
-    expect(find.text('Buy groceries'), findsNothing);
-    expect(find.text('2 tasks left'), findsOneWidget);
-    expect(controller.todoById(groceriesId)!.title, 'Buy oat milk');
-    expect(controller.todoById(groceriesId)!.completed, isFalse);
-    expect(find.textContaining('%'), findsNothing);
-
-    // The saved snapshot has the trimmed title and final state.
-    await controller.flush();
-    expect(harness.store.saves, isNotEmpty);
-    final saved = harness.store.saves.last;
-    expect(saved.map((todo) => todo.title), ['Book dentist', 'Buy oat milk']);
-    expect(saved.every((todo) => !todo.completed), isTrue);
+    expect(find.text('New Todo'), findsNothing);
+    expect(find.text('Buy groceries'), findsOneWidget);
+    expect(find.text('1 task left'), findsOneWidget);
+    expect(controller.totalCount, 1);
+    expect(controller.todos.single.note, 'Milk and bread');
   });
 
-  testWidgets('keyboard submit adds a task and clears the field', (
+  testWidgets('+ button opens detail and allows setting a due date', (
     tester,
   ) async {
     final harness = await _pumpApp(tester);
 
+    await _tapVisible(tester, find.byKey(const Key('add-todo-button')));
+    expect(find.text('New Todo'), findsOneWidget);
+
     await tester.enterText(
-      find.byKey(const Key('add-task-field')),
-      'Stretch for five minutes',
+      find.byKey(const Key('detail-title-field')),
+      'Pay rent',
     );
     await tester.pump();
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+
+    await _tapVisible(tester, find.byKey(const Key('pick-due-date-button')));
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
-    expect(harness.controller.totalCount, 1);
-    expect(find.text('Stretch for five minutes'), findsOneWidget);
-    expect(find.text('1 task left'), findsOneWidget);
-    final field = tester.widget<TextField>(
-      find.byKey(const Key('add-task-field')),
-    );
-    expect(field.controller!.text, isEmpty);
-  });
+    final now = DateTime.now();
+    final picked =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    expect(find.text('Due $picked'), findsOneWidget);
+    expect(harness.controller.totalCount, 0);
 
-  testWidgets('empty edits are rejected and cancel discards changes', (
-    tester,
-  ) async {
-    final seeded = Todo(
-      id: 'seed',
-      title: 'Plan the week',
-      createdAt: DateTime(2026, 12, 18, 9),
-    );
-    final harness = await _pumpApp(tester, initial: [seeded]);
-
-    await _tapVisible(tester, find.byTooltip('Edit Plan the week'));
-    expect(find.text('Edit Task'), findsOneWidget);
-
-    await tester.enterText(find.byKey(const Key('edit-task-field')), '   ');
-    await tester.pump();
     await _tapVisible(tester, find.byKey(const Key('save-task-button')));
-    expect(find.text('Please enter a task title.'), findsOneWidget);
-    expect(find.text('Edit Task'), findsOneWidget);
-
-    await tester.enterText(
-      find.byKey(const Key('edit-task-field')),
-      'Changed but discarded',
-    );
-    await tester.pump();
-    await _tapVisible(tester, find.byKey(const Key('cancel-edit-button')));
-
-    expect(find.text('Edit Task'), findsNothing);
-    expect(find.text('Plan the week'), findsOneWidget);
-    expect(find.text('Changed but discarded'), findsNothing);
-    expect(harness.controller.todoById('seed')!.title, 'Plan the week');
+    expect(find.text('Pay rent'), findsOneWidget);
+    final todo = harness.controller.todos.single;
+    expect(todo.dueDate, isNotNull);
+    // The list shows the due date under the title.
+    expect(find.textContaining('Due '), findsOneWidget);
   });
 
-  testWidgets('the whole task row toggles while edit and delete still work', (
+  testWidgets('checkbox toggles done and tapping the row opens detail', (
     tester,
   ) async {
     final seeded = [
@@ -197,6 +128,7 @@ void main() {
         id: 'row',
         title: 'Walk the dog',
         createdAt: DateTime(2026, 12, 18, 9),
+        dueDate: DateTime(2026, 12, 20),
       ),
       Todo(
         id: 'other',
@@ -206,53 +138,147 @@ void main() {
     ];
     final harness = await _pumpApp(tester, initial: seeded);
 
-    // Tapping the row text toggles completion.
+    expect(find.text('Due Dec 20, 2026'), findsOneWidget);
+    expect(find.byTooltip('Edit Walk the dog'), findsNothing);
+    expect(find.byTooltip('Delete Walk the dog'), findsOneWidget);
+
+    // Tapping the checkbox marks it done without leaving the list.
+    await _tapVisible(tester, _checkboxFor('row'));
+    expect(harness.controller.todoById('row')!.completed, isTrue);
+    expect(find.text('My To-Do List'), findsOneWidget);
+    final title = tester.widget<Text>(find.text('Walk the dog'));
+    expect(title.style?.decoration, TextDecoration.lineThrough);
+
+    // Tapping the checkbox again marks it not done.
+    await _tapVisible(tester, _checkboxFor('row'));
+    expect(harness.controller.todoById('row')!.completed, isFalse);
+
+    // Tapping the row (title) opens the detail page without toggling.
     await _tapVisible(tester, find.text('Walk the dog'));
-    expect(harness.controller.todoById('row')!.completed, isTrue);
-
-    // Tapping the empty area just before the buttons toggles it back.
-    final cardRect = tester.getRect(
-      find.byKey(const ValueKey('todo-card-row')),
-    );
-    final editRect = tester.getRect(find.byTooltip('Edit Walk the dog'));
-    await tester.tapAt(Offset(editRect.center.dx - 32, cardRect.center.dy));
-    await tester.pumpAndSettle();
+    expect(find.text('Todo Detail'), findsOneWidget);
     expect(harness.controller.todoById('row')!.completed, isFalse);
-
-    // Tapping the edit icon opens the editor without toggling completion.
-    await _tapVisible(tester, find.byTooltip('Edit Walk the dog'));
-    expect(find.text('Edit Task'), findsOneWidget);
-    expect(harness.controller.todoById('row')!.completed, isFalse);
-    await _tapVisible(tester, find.byKey(const Key('cancel-edit-button')));
-    expect(harness.controller.todoById('row')!.completed, isFalse);
-
-    // Tapping the delete icon deletes without toggling first, so Undo brings
-    // the task back in the same state.
-    await _tapVisible(tester, find.text('Walk the dog'));
-    expect(harness.controller.todoById('row')!.completed, isTrue);
-    await _tapVisible(tester, find.byTooltip('Delete Walk the dog'));
-    expect(harness.controller.todoById('row'), isNull);
-    expect(harness.controller.totalCount, 1);
-    await _tapVisible(tester, find.text('Undo'));
-    expect(harness.controller.todoById('row')!.completed, isTrue);
-    expect(harness.controller.totalCount, 2);
   });
 
-  testWidgets('finishing every task shows the done message and no percentage', (
+  testWidgets('detail screen edits title, note and due date, then saves', (
     tester,
   ) async {
     final seeded = Todo(
-      id: 'only',
-      title: 'Finish the draft',
+      id: 'seed',
+      title: 'Plan the week',
+      note: 'Old note',
+      dueDate: DateTime(2026, 12, 25),
       createdAt: DateTime(2026, 12, 18, 9),
     );
     final harness = await _pumpApp(tester, initial: [seeded]);
 
-    await _tapVisible(tester, _checkboxFor('only'));
+    await _tapVisible(tester, find.text('Plan the week'));
+    expect(find.text('Todo Detail'), findsOneWidget);
+    expect(find.text('Old note'), findsOneWidget);
+    expect(find.text('Due 2026-12-25'), findsOneWidget);
 
-    expect(harness.controller.completedCount, 1);
-    expect(harness.controller.activeCount, 0);
-    expect(find.text('All tasks are done!'), findsOneWidget);
-    expect(find.textContaining('%'), findsNothing);
+    await tester.enterText(
+      find.byKey(const Key('detail-title-field')),
+      '  Plan next week  ',
+    );
+    await tester.enterText(
+      find.byKey(const Key('detail-note-field')),
+      'New note',
+    );
+    await _tapVisible(tester, find.byKey(const Key('clear-due-date-button')));
+    expect(find.text('No due date'), findsOneWidget);
+
+    await _tapVisible(tester, find.byKey(const Key('save-task-button')));
+    expect(find.text('Todo Detail'), findsNothing);
+    expect(find.text('Plan next week'), findsOneWidget);
+    expect(find.text('Plan the week'), findsNothing);
+    expect(find.text('Due Dec 25, 2026'), findsNothing);
+
+    final updated = harness.controller.todoById('seed')!;
+    expect(updated.title, 'Plan next week');
+    expect(updated.note, 'New note');
+    expect(updated.dueDate, isNull);
+
+    await harness.controller.flush();
+    expect(harness.store.saves, isNotEmpty);
+    expect(harness.store.saves.last.single.note, 'New note');
+    expect(harness.store.saves.last.single.dueDate, isNull);
+  });
+
+  testWidgets('delete from list with Undo still works', (tester) async {
+    final seeded = [
+      Todo(id: 'a', title: 'Buy milk', createdAt: DateTime(2026, 12, 18, 9)),
+      Todo(
+        id: 'b',
+        title: 'Book dentist',
+        createdAt: DateTime(2026, 12, 18, 10),
+      ),
+    ];
+    final harness = await _pumpApp(tester, initial: seeded);
+
+    await _tapVisible(tester, find.byTooltip('Delete Book dentist'));
+    expect(harness.controller.totalCount, 1);
+    expect(find.text('Book dentist'), findsNothing);
+    expect(find.text('Deleted "Book dentist"'), findsOneWidget);
+
+    await _tapVisible(tester, find.text('Undo'));
+    expect(harness.controller.totalCount, 2);
+    expect(find.text('Book dentist'), findsOneWidget);
+  });
+
+  testWidgets(
+    'delete from detail removes the todo, returns to list, undo works',
+    (tester) async {
+      final seeded = Todo(
+        id: 'gone',
+        title: 'Clean desk',
+        createdAt: DateTime(2026, 12, 18, 9),
+      );
+      final harness = await _pumpApp(tester, initial: [seeded]);
+
+      await _tapVisible(tester, find.text('Clean desk'));
+      expect(find.byKey(const Key('delete-task-button')), findsOneWidget);
+      await _tapVisible(tester, find.byKey(const Key('delete-task-button')));
+
+      expect(find.text('Todo Detail'), findsNothing);
+      expect(find.text('No tasks yet'), findsOneWidget);
+      expect(harness.controller.todoById('gone'), isNull);
+
+      await _tapVisible(tester, find.text('Undo'));
+      expect(harness.controller.todoById('gone'), isNotNull);
+      expect(find.text('Clean desk'), findsOneWidget);
+    },
+  );
+
+  testWidgets('new todo detail has no Delete button', (tester) async {
+    final harness = await _pumpApp(tester);
+
+    await _tapVisible(tester, find.byKey(const Key('add-todo-button')));
+    expect(find.text('New Todo'), findsOneWidget);
+    expect(find.byKey(const Key('delete-task-button')), findsNothing);
+    expect(harness.controller.totalCount, 0);
+  });
+
+  testWidgets('unknown todo id shows Todo not found', (tester) async {
+    await _pumpApp(tester, initialLocation: '/todo/does-not-exist');
+    expect(find.text('Todo not found'), findsOneWidget);
+  });
+
+  testWidgets('deep link /todo/new opens the new todo detail', (tester) async {
+    await _pumpApp(tester, initialLocation: '/todo/new');
+    expect(find.text('New Todo'), findsOneWidget);
+    expect(find.byKey(const Key('detail-title-field')), findsOneWidget);
+  });
+
+  testWidgets('TodoDetailScreen shows Todo not found when todo is missing', (
+    tester,
+  ) async {
+    final controller = TodoController(MemoryTodoStore());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodoDetailScreen(controller: controller, todoId: 'missing'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Todo not found'), findsOneWidget);
   });
 }
